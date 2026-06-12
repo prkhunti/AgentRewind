@@ -1,0 +1,11 @@
+services:
+  api:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile.api
+    ports:
+      - "7311:7311"
+    environment:
+      AGENTREWIND_HOME: /cassettes
+    volumes:
+      - ../.agentrewind:/cassettes

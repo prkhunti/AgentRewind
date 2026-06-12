@@ -1,0 +1,85 @@
+[build-system]
+# Note: global convention names "setuptools.backends.legacy:build", which is not
+# an importable backend — setuptools.build_meta is the working equivalent.
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentrewind"
+version = "0.1.0"
+description = "Record, rewind, and replay AI agent runs — time-travel debugging and zero-cost regression tests for LLM agents."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Prakash Khunti", email = "prkhunti9727@gmail.com" }]
+requires-python = ">=3.12"
+keywords = ["llm", "agents", "replay", "testing", "debugging", "observability", "anthropic", "openai"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Software Development :: Debuggers",
+    "Framework :: Pytest",
+]
+dependencies = [
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+ui = [
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.4",
+    "mypy>=1.10",
+    "anthropic>=0.34",
+    "openai>=1.40",
+    "httpx>=0.27",
+    "fastapi>=0.110",
+    "uvicorn[standard]>=0.29",
+]
+
+[project.scripts]
+agentrewind = "agentrewind.cli:main"
+
+[project.entry-points.pytest11]
+agentrewind = "agentrewind.testing"
+
+[project.urls]
+Homepage = "https://github.com/prakashkhunti/agentrewind"
+Issues = "https://github.com/prakashkhunti/agentrewind/issues"
+
+[tool.setuptools.packages.find]
+where = ["packages"]
+
+[tool.setuptools.package-data]
+agentrewind = ["viewer/*.html"]
+
+# ── Tooling ───────────────────────────────────────────────────────────────────
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["apps/viewer"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+# E  = pycodestyle errors
+# F  = Pyflakes
+# I  = isort
+# UP = pyupgrade (enforces modern syntax, catches Optional[T] → T | None)
+
+[tool.mypy]
+python_version = "3.12"
+strict = false
+ignore_missing_imports = true
+mypy_path = "packages"
+explicit_package_bases = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

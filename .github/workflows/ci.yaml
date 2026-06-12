@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: pip install -e ".[dev]"
+
+      - name: Lint
+        run: |
+          ruff check packages/ apps/ tests/ examples/
+          ruff format --check packages/ apps/ tests/ examples/
+
+      - name: Typecheck
+        run: mypy packages/agentrewind
+
+      - name: Tests
+        run: pytest tests/ -q
+
+      - name: Demo round-trip (record → offline replay → divergence)
+        run: |
+          agentrewind demo
+          agentrewind demo --replay latest
+          if agentrewind demo --replay latest --variant; then
+            echo "variant replay should have diverged" && exit 1
+          fi

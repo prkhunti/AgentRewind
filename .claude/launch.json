@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "viewer",
+      "runtimeExecutable": ".venv/bin/agentrewind",
+      "runtimeArgs": ["ui", "--port", "7311"],
+      "port": 7311
+    }
+  ]
+}
