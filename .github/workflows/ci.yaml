@@ -37,7 +37,7 @@ jobs:
           agentrewind demo
           agentrewind demo --replay latest
           agentrewind export-test latest --entrypoint agentrewind.demo:main -o test_demo.py
-          python -m pytest -q test_demo.py
+          python -m pytest -q --strict-config test_demo.py
           status=0
           agentrewind demo --replay latest --variant > mismatch.txt || status=$?
           test "$status" -eq 1
@@ -60,10 +60,15 @@ jobs:
         shell: bash
         run: |
           python -m venv .venv
+          export PYTHONUTF8=1
           PYTHON=.venv/bin/python
           if [ "$RUNNER_OS" = "Windows" ]; then PYTHON=.venv/Scripts/python.exe; fi
           "$PYTHON" -m pip install dist/*.whl
           "$PYTHON" scripts/wheel-smoke.py
+          "$PYTHON" -m pip install ".[ui,testing]"
+          "$PYTHON" -m agentrewind.cli demo
+          "$PYTHON" -m agentrewind.cli export-test latest --entrypoint agentrewind.demo:main -o test_triage.py
+          "$PYTHON" -m pytest -q --strict-config test_triage.py
 
   viewer:
     runs-on: ubuntu-latest
