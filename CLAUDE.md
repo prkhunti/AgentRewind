@@ -13,7 +13,7 @@ run diffing, pytest regression export, and a local viewer.
 - **No database.** Cassettes are plain JSON files under `.agentrewind/runs/`
   so they can be committed next to the tests that replay them
   (docs/adrs/adr-001). No Alembic, no `migrate`/`db-shell` targets.
-- **Local-first, not Docker-first.** The primary artifact is the PyPI package;
+- **Local-first, not Docker-first.** The primary artifact is the installable Python package.
   `make venv` is the dev path. Docker Compose exists only for the viewer.
 - **Core has one dependency (pydantic).** Keep it that way — adoption friction
   is the enemy. FastAPI/uvicorn live behind the `[ui]` extra; the SDKs are

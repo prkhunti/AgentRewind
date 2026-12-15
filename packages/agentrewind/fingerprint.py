@@ -2,7 +2,7 @@
 
 A fingerprint is a short stable hash of the *intent* of a call: provider, model,
 messages, tools, and sampling parameters. Volatile fields (request ids, timeouts,
-stream flags) are excluded so that semantically identical calls collide on
+transport metadata) are excluded so that semantically identical calls collide on
 purpose. See docs/adrs/adr-002-fingerprint-and-match-cascade.md.
 """
 
@@ -15,18 +15,13 @@ from collections.abc import Mapping
 from typing import Any
 
 # Top-level request keys that vary between identical calls and must not affect
-# identity. "stream" is volatile because a streamed and non-streamed call with
-# the same prompt should replay against each other.
+# identity. Streaming mode is semantic: its response shape must match.
 VOLATILE_KEYS = frozenset(
     {
         "request_id",
         "idempotency_key",
         "extra_headers",
-        "extra_query",
-        "extra_body",
         "timeout",
-        "stream",
-        "stream_options",
         "user",
         "metadata",
     }

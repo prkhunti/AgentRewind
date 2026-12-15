@@ -16,7 +16,7 @@ Two consumers shape the storage requirements:
    pytest that replays a cassette in CI. That only works if the cassette can
    travel with the code — committed to git next to the test, reviewed in PRs,
    and readable on a CI runner with no services provisioned.
-2. **First-run experience.** `pip install agentrewind && agentrewind demo`
+2. **First-run experience.** `python -m pip install . && agentrewind demo`
    must work in under a minute. A database dependency (even SQLite with
    migrations) adds setup friction to a tool whose whole pitch is
    "wrap your agent in one line".

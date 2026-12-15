@@ -63,6 +63,8 @@ def patch() -> bool:
         if sess is None:
             return await orig_async_create(self, *args, **kwargs)
         if kwargs.get("stream"):
+            if sess.replaying:
+                raise RuntimeError("Async streaming replay is unsupported; provider call blocked")
             warnings.warn(
                 "agentrewind: async streaming is not recorded yet; passing through",
                 stacklevel=2,

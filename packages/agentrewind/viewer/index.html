@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AgentRewind</title>
+<title>AgentRewind · Local viewer</title>
+<link rel="icon" href="data:,">
 <style>
   :root {
     --bg: #0d1117; --bg-2: #141a23; --bg-3: #1b2330;
-    --border: #283142; --text: #dbe4f0; --muted: #7c8aa0;
+    --border: #283142; --text: #dbe4f0; --muted: #96a7bf;
     --accent: #4cc2ff; --green: #3fcf8e; --amber: #f7b955; --red: #ff6b6b;
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
@@ -97,14 +98,67 @@
   .diff-row.added { background: #14271c; color: var(--green); }
   .diff-row.removed { background: #2b1717; color: var(--red); }
   .dl { color: #ff8a8a; } .da { color: #7ee2ae; } .dh { color: var(--muted); }
+  header h1 {display: flex; align-items:center; font-size:18px; letter-spacing:-.5px; margin-right:14px}
+  header svg {width:24px; margin-right:9px; color:var(--accent)}
+  header {padding:15px 22px; gap:10px}
+  button {color:inherit; font:inherit; background:none; border:0; text-align:left}
+  button.tab {padding:6px 14px; font-weight:550}
+  button:hover, button:focus-visible {color:var(--accent)}
+  .run-item,.step {width:100%}
+  .run-item {padding:16px 18px; overflow-wrap:anywhere}
+  .run-item .meta {display:block; margin-top:6px; line-height:1.6}
+  .run-item .name {display:block; font-size:14px}
+  #sidebar {width:340px}
+  #content {padding:26px 30px}
+  .run-head h2 {font-size:22px; letter-spacing:-.4px; overflow-wrap:anywhere}
+  .run-head .sub {margin:6px 0 22px; overflow-wrap:anywhere}
+  .stat {flex:1; padding:13px 16px}
+  .stat .v {font-size:20px}
+  .stat .k {margin-top:4px}
+  .step {padding:13px 16px}
+  .step .nm {font-size:14px; overflow-wrap:anywhere}
+  .step .idx {width:15px}
+  .step .type {font:600 11px var(--mono); letter-spacing:.8px; min-width:40px; color:var(--accent)}
+  .step .type.tool_call {color:var(--amber)}
+  .step .right {white-space:nowrap}
+  .step.open {border-radius:8px 8px 0 0}
+  .detail {margin:0; padding:15px 18px 18px; display:grid; gap:12px; grid-template-columns:1fr 1fr}
+  .detail > div {min-width:0}
+  .detail h4 {margin:0 0 8px}
+  pre {font-size:12.5px; line-height:1.6; padding:14px}
+  .section-label {margin:24px 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:1.2px; font-size:11px}
+  .diff-pickers, .diff-row {flex-wrap:wrap}
+  .diff-pickers select {max-width:min(360px, 100%)}
+  .diff-row {overflow-wrap:anywhere}
+  .result {background:var(--bg-2); font-family:inherit; font-size:14px; line-height:1.65; border-left:3px solid var(--green)}
+  @media(max-width:1000px) {
+    .detail {grid-template-columns:1fr}
+    #sidebar {width:270px}
+    .step .fp {display:none}
+  }
+  @media(max-width:760px) {
+    header {padding:12px; flex-wrap:wrap; gap:6px}
+    header h1 {margin-right:auto; font-size:16px}
+    header .hint {display:none}
+    button.tab {padding:6px 9px}
+    main {flex-direction:column}
+    #sidebar {width:100%; max-height:24vh; border-bottom:1px solid var(--border)}
+    .run-item {padding:10px 14px}
+    #content {padding:16px}
+    .step {gap:7px; padding:12px 8px}
+    .step .type {min-width:0}
+    .stat {padding:9px}
+    .stat .v {font-size:16px}
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>⏪ Agent<span>Rewind</span></h1>
+  <h1><svg aria-hidden="true" viewBox="0 0 24 20" fill="currentColor"><path d="M12 2 1 10l11 8V2zm11 0L12 10l11 8V2z"/></svg>Agent<span>Rewind</span></h1>
   <button class="tab active" id="tab-runs">Runs</button>
   <button class="tab" id="tab-diff">Diff</button>
   <span class="hint" id="hint"></span>
+  <button class="tab" id="refresh">Refresh</button>
 </header>
 <main>
   <aside id="sidebar"></aside>
@@ -133,14 +187,14 @@ async function api(path) {
 
 function renderSidebar() {
   $("#sidebar").innerHTML = runs.map(r => `
-    <div class="run-item ${r.run_id === selected ? "selected" : ""}" data-id="${r.run_id}">
-      <div class="name">${esc(r.name)}
+    <button type="button" class="run-item ${r.run_id === selected ? "selected" : ""}" data-id="${esc(r.run_id)}">
+      <span class="name">${esc(r.name)}
         <span class="badge ${r.mode}">${r.mode}</span>
         ${r.status === "failed" ? '<span class="badge failed">failed</span>' : ""}
         ${r.divergences ? `<span class="badge div">${r.divergences} div</span>` : ""}
-      </div>
-      <div class="meta">${r.run_id} · ${r.steps} steps · ${age(r.created_at)}</div>
-    </div>`).join("") || '<div class="empty">no runs yet</div>';
+      </span>
+      <span class="meta">${esc(r.run_id)} · ${r.steps} steps · ${age(r.created_at)}</span>
+    </button>`).join("") || '<div class="empty">no runs yet</div>';
   document.querySelectorAll(".run-item").forEach(el =>
     el.addEventListener("click", () => { selected = el.dataset.id; openStep = null; show(); }));
 }
@@ -157,7 +211,7 @@ async function show() {
   $("#content").innerHTML = `
     <div class="run-head">
       <h2>${esc(run.name)}</h2>
-      <div class="sub">${run.run_id}${run.source_run_id ? ` · replay of ${run.source_run_id}` : ""} · ${esc(run.created_at)}</div>
+      <div class="sub">${esc(run.run_id)}${run.source_run_id ? ` · replay of ${esc(run.source_run_id)}` : ""} · ${esc(run.created_at)}</div>
     </div>
     <div class="stats">
       <div class="stat"><div class="v">${run.steps.length}</div><div class="k">steps</div></div>
@@ -170,30 +224,34 @@ async function show() {
       <div class="div-box"><span class="k">${esc(d.kind)}</span> at step ${d.step_index}
         ${d.similarity != null ? `(similarity ${d.similarity})` : ""}
         ${d.detail ? `<pre>${esc(d.detail)}</pre>` : ""}</div>`).join("")}
+    <h3 class="section-label">Call timeline</h3>
     <div class="timeline">
       ${run.steps.map(s => `
         <div>
-          <div class="step ${openStep === s.index ? "open" : ""}" data-idx="${s.index}">
+          <button type="button" aria-expanded="${openStep === s.index}" class="step ${openStep === s.index ? "open" : ""}" data-idx="${s.index}">
             <span class="idx">${s.index}</span>
             <span class="dot ${s.kind}"></span>
+            <span class="type ${s.kind}">${s.kind === "llm_call" ? "LLM" : "TOOL"}</span>
             <span class="nm">${esc(s.name)}</span>
-            <span class="fp">${s.fingerprint}</span>
+            <span class="fp">${esc(s.fingerprint)}</span>
             <span class="right">
-              ${s.replayed ? "⏪ replayed" : `${s.latency_ms.toFixed(0)}ms`}
+              ${s.replayed ? "replayed" : `${s.latency_ms.toFixed(0)}ms`}
               ${s.streamed ? " · stream" : ""}
               ${s.error ? " · ⚠ error" : ""}
             </span>
-          </div>
+          </button>
           ${openStep === s.index ? `
             <div class="detail">
-              <h4>request · fingerprint ${s.fingerprint}</h4><pre>${jfmt(s.request)}</pre>
+              <div><h4>Request</h4><pre>${jfmt(s.request)}</pre></div>
+              <div>
               ${s.error ? `<h4>error</h4><pre>${esc(s.error)}</pre>` : ""}
               ${s.chunks ? `<h4>stream chunks (${s.chunks.length})</h4><pre>${jfmt(s.chunks)}</pre>`
                          : `<h4>response</h4><pre>${jfmt(s.response)}</pre>`}
+              </div>
             </div>` : ""}
         </div>`).join("")}
     </div>
-    ${run.final_output != null ? `<h4 style="margin:16px 0 6px;color:var(--muted)">FINAL OUTPUT</h4><pre>${jfmt(run.final_output)}</pre>` : ""}
+    ${run.final_output != null ? `<h3 class="section-label">Final output</h3><pre class="result">${typeof run.final_output === "string" ? esc(run.final_output) : jfmt(run.final_output)}</pre>` : ""}
   `;
   document.querySelectorAll(".step").forEach(el =>
     el.addEventListener("click", () => {
@@ -205,11 +263,11 @@ async function show() {
 
 async function renderDiffView() {
   const opts = runs.map(r =>
-    `<option value="${r.run_id}">${r.run_id} — ${esc(r.name)} (${r.mode})</option>`).join("");
+    `<option value="${esc(r.run_id)}">${esc(r.run_id)} — ${esc(r.name)} (${r.mode})</option>`).join("");
   $("#content").innerHTML = `
     <div class="diff-pickers">
-      A <select id="da">${opts}</select> → B <select id="db">${opts}</select>
-      <button class="tab" id="go">compare</button>
+      A <select aria-label="Run A" id="da">${opts}</select> → B <select aria-label="Run B" id="db">${opts}</select>
+      <button class="tab" id="go">Compare</button>
     </div>
     <div id="diff-out"><div class="empty">pick two runs and compare</div></div>`;
   if (runs.length > 1) $("#db").selectedIndex = 1;
@@ -242,12 +300,15 @@ function setView(v) {
 $("#tab-runs").addEventListener("click", () => setView("runs"));
 $("#tab-diff").addEventListener("click", () => setView("diff"));
 
-(async function init() {
+async function refresh() {
   runs = await api("/api/runs");
-  if (runs.length) selected = runs[0].run_id;
-  $("#hint").textContent = `${runs.length} runs`;
-  show();
-})();
+  selected = runs[0]?.run_id ?? null;
+  openStep = null;
+  $("#hint").textContent = `Local viewer · ${runs.length} ${runs.length === 1 ? "run" : "runs"}`;
+  await show();
+}
+$("#refresh").addEventListener("click", refresh);
+refresh().catch(() => { $("#content").textContent = "Could not load runs. Check the viewer and refresh."; });
 </script>
 </body>
 </html>

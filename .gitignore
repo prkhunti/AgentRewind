@@ -17,6 +17,10 @@ htmlcov/
 
 # Environment
 .env
+.env.*
+!.env.example
+.playwright-cli/
+output/
 
 # AgentRewind local cassette store (commit cassettes per-project deliberately,
 # never from this repo's own dev runs)

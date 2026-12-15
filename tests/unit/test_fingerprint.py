@@ -11,7 +11,7 @@ def test_fingerprint_stable_across_key_order():
 
 def test_volatile_keys_excluded():
     base = {"model": "m", "messages": []}
-    noisy = base | {"stream": True, "timeout": 30, "request_id": "abc", "metadata": {"x": 1}}
+    noisy = base | {"timeout": 30, "request_id": "abc", "metadata": {"x": 1}}
     assert fingerprint("openai", base) == fingerprint("openai", noisy)
 
 
@@ -46,3 +46,14 @@ def test_request_diff_truncates():
     b = {"messages": [{"content": f"LINE {i}"} for i in range(100)]}
     out = request_diff(a, b, limit=10)
     assert "more lines" in out
+
+
+def test_response_mode_and_provider_options_are_semantic():
+    base = {"model": "m", "messages": []}
+    for extra in (
+        {"stream": True},
+        {"stream_options": {"include_usage": True}},
+        {"extra_body": {"top_k": 1}},
+        {"extra_query": {"deployment": "other"}},
+    ):
+        assert fingerprint("openai", base) != fingerprint("openai", base | extra)

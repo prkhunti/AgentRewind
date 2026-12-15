@@ -11,7 +11,8 @@ import time
 from typing import Any
 
 from .recorder import AgentRewind, Replayed
-from .schema import Run
+from .schema import Run, RunMode, RunStatus
+from .store import RunNotFoundError
 
 MOCK_MODEL = "mock-triage-1"
 QUESTION = "Checkout latency alerts fired overnight. What happened and what do we do?"
@@ -37,7 +38,7 @@ _SCRIPT: list[dict[str, Any]] = [
     },
     {
         "text": (
-            "Root cause: deploy 2026-06-11T02:10Z (payments-sdk 4.2.0) immediately "
+            "Root cause: deploy 2026-06-12T02:10Z (payments-sdk 4.2.0) immediately "
             "precedes the 02:14 P99 latency spike on checkout. Recommended action: "
             "roll back to payments-sdk 4.1.9 and re-run the latency benchmark suite."
         ),
@@ -91,7 +92,7 @@ _ALERTS = [
     {"at": "2026-06-12T02:31Z", "alert": "checkout error rate > 1%", "severity": "warn"},
 ]
 _DEPLOYS = [
-    {"at": "2026-06-11T02:10Z", "service": "checkout", "change": "payments-sdk 4.1.9 → 4.2.0"},
+    {"at": "2026-06-12T02:10Z", "service": "checkout", "change": "payments-sdk 4.1.9 → 4.2.0"},
     {"at": "2026-06-09T18:40Z", "service": "checkout", "change": "config: pool size 32 → 64"},
 ]
 
@@ -152,7 +153,38 @@ def replay_demo(
 ) -> Run:
     """Re-run the demo agent against a recorded cassette (offline)."""
     rec = AgentRewind(home)
+    if run_ref == "latest":
+        # A failed replay may have no steps. Keep retries on the recorded demo.
+        for baseline in rec.store.list():
+            if (
+                baseline.mode is RunMode.RECORD
+                and baseline.status is RunStatus.COMPLETED
+                and baseline.name in ("incident-triage-demo", "incident-triage-demo-variant")
+            ):
+                run_ref = baseline.run_id
+                break
+        else:
+            raise RunNotFoundError("No recorded demo found. Run 'agentrewind demo' first.")
     with rec.replay(run_ref, policy=policy) as session:
         answer = triage_agent(rec, variant=variant)
         session.set_output(answer)
     return session.run
+
+
+def main() -> str:
+    """Run the offline example as a CLI or exported test entrypoint.
+
+    Returns
+    -------
+    str
+        The final incident summary from the scripted model or cassette.
+    """
+    rec = AgentRewind()
+    with rec.session("incident-triage-demo") as session:
+        answer = triage_agent(rec)
+        session.set_output(answer)
+        return answer
+
+
+if __name__ == "__main__":
+    print(main())

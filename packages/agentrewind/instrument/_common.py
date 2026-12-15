@@ -12,6 +12,6 @@ def sanitize_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
     clean = {
         k: v
         for k, v in kwargs.items()
-        if type(v).__name__ not in ("NotGiven", "Omit") and not k.startswith("extra_")
+        if type(v).__name__ not in ("NotGiven", "Omit") and k != "extra_headers"
     }
     return json_safe(clean)

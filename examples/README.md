@@ -1,30 +1,42 @@
-# Examples
+# SDK examples
 
-Each example is a small but real tool-using agent. The workflow is always the
-same — and it's the whole product:
+Start with the [offline demo](../README.md#quick-start-cli-demo) to try recording,
+replay and a generated test without provider access. The two scripts in this folder
+make **live, potentially billable requests** when recording.
+
+## Choose an example
+
+From the checkout, activate a Python 3.12+ environment. Install only the SDK you
+want to use along with AgentRewind. Provide its key through your shell environment.
+Check access to the model named in the example before recording.
+
+| Script | Install | Required for recording |
+| --- | --- | --- |
+| [OpenAI](openai_tool_agent.py) | `python -m pip install '.[testing]' 'openai>=3.16.2,<4'` | `OPENAI_API_KEY` |
+| [Anthropic](anthropic_tool_agent.py) | `python -m pip install '.[testing]' 'anthropic>=1.7,<2'` | `ANTHROPIC_API_KEY` |
+
+## Record and inspect
+
+Run one script, then find the ID of its recording.
 
 ```bash
-# 1. record once (needs the provider API key)
 python examples/anthropic_tool_agent.py
-
-# 2. inspect the cassette
 agentrewind runs
 agentrewind show latest
-
-# 3. replay the exact same file — offline, no key, $0.00
-agentrewind replay latest -- python examples/anthropic_tool_agent.py
-
-# 4. now edit the prompt in the file and replay again:
-#    strict replay fails at the first diverging step with a unified diff
-agentrewind replay latest -- python examples/anthropic_tool_agent.py
-
-# 5. pin the behavior as a CI regression test
-agentrewind export-test latest -o test_bike_agent.py --entrypoint anthropic_tool_agent:main
 ```
 
-| File | Provider | Shows |
-|---|---|---|
-| `anthropic_tool_agent.py` | Anthropic | tool-use loop, `@rec.tool`, offline replay |
-| `openai_tool_agent.py` | OpenAI | function calling, `@rec.tool`, offline replay |
+## Replay and test
 
-No keys at all? Run the built-in demo instead: `agentrewind demo`.
+Replace `ID` with the original recording ID. Use the same SDK version for replay.
+The example supplies a placeholder key for offline client construction.
+
+```bash
+agentrewind replay ID -- python examples/anthropic_tool_agent.py
+agentrewind export-test ID -o test_bike_agent.py --entrypoint examples.anthropic_tool_agent:main
+python -m pytest -q test_bike_agent.py
+```
+
+For OpenAI, use `examples/openai_tool_agent.py` and `examples.openai_tool_agent:main`.
+The exported test opens a strict replay and the example's `rec.session(...)` uses
+that same replay. Avoid explicit recording inside the test. Review the
+[cassette privacy guide](../docs/cassette-privacy.md) before sharing any files.

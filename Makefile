@@ -13,7 +13,7 @@ help: ## Show this help
 
 .PHONY: venv
 venv: ## Create local virtualenv and install dev extras
-	python3.12 -m venv .venv
+	python3 -m venv .venv
 	$(PIP) install -e ".[dev]"
 
 .PHONY: demo
@@ -44,11 +44,11 @@ test-eval: ## Run tests/eval/ (replay determinism)
 
 .PHONY: lint
 lint: ## ruff check
-	$(PYTHON) -m ruff check packages/ apps/ tests/ examples/
+	$(PYTHON) -m ruff check packages/ apps/ tests/ examples/ scripts/
 
 .PHONY: format
 format: ## ruff format
-	$(PYTHON) -m ruff format packages/ apps/ tests/ examples/
+	$(PYTHON) -m ruff format packages/ apps/ tests/ examples/ scripts/
 
 .PHONY: typecheck
 typecheck: ## mypy
@@ -56,19 +56,19 @@ typecheck: ## mypy
 
 .PHONY: clean
 clean: ## Remove __pycache__, *.pyc, build artifacts
-	find . -type d -name __pycache__ -prune -exec rm -rf {} +
-	find . -type f -name '*.pyc' -delete
+	find packages apps tests examples scripts -type d -name __pycache__ -prune -exec rm -rf {} +
+	find packages apps tests examples scripts -type f -name '*.pyc' -delete
 	rm -rf build/ dist/ *.egg-info packages/*.egg-info
 
 # ── Docker (viewer service) ───────────────────────────────────────────────────
 
 .PHONY: up
 up: ## Start the viewer service (prod image)
-	$(COMPOSE) up -d
+	$(COMPOSE) up -d --wait
 
 .PHONY: up-build
 up-build: ## Rebuild then start
-	$(COMPOSE) up -d --build
+	$(COMPOSE) up -d --build --wait
 
 .PHONY: down
 down: ## Stop all services
@@ -85,3 +85,22 @@ logs: ## Tail all service logs
 .PHONY: logs-api
 logs-api: ## Tail API logs
 	$(COMPOSE) logs -f api
+
+.PHONY: smoke dev dev-build dev-down dev-logs shell-api down-v format-check
+smoke: ## Check the running Docker viewer and replay a synthetic run outside the mounted store
+	$(COMPOSE) exec -T api python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:7311/health', timeout=5).read().decode())"
+	$(COMPOSE) exec -T api sh -ec 'export AGENTREWIND_HOME=$$(mktemp -d); agentrewind demo; agentrewind demo --replay latest'
+dev: ## Start the viewer with source mounts and reload
+	$(COMPOSE_DEV) up
+dev-build: ## Rebuild the development viewer
+	$(COMPOSE_DEV) up --build
+dev-down: ## Stop the development viewer
+	$(COMPOSE_DEV) down
+dev-logs: ## Follow development viewer logs
+	$(COMPOSE_DEV) logs -f
+shell-api: ## Open a shell inside the viewer
+	$(COMPOSE) exec api sh
+down-v: ## Stop containers and remove Docker volumes, keeping host cassettes
+	$(COMPOSE) down -v
+format-check: ## Verify formatting without modifying sources
+	$(PYTHON) -m ruff format --check packages/ apps/ tests/ examples/ scripts/

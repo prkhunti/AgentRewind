@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!README.md
+!LICENSE
+!packages/agentrewind/**
+!apps/api/**
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/.agentrewind/

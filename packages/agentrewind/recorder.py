@@ -31,6 +31,7 @@ from typing import Any
 from . import fingerprint as fp_mod
 from .replay import ReplayCursor, ReplayDivergenceError, describe
 from .schema import (
+    SCHEMA_VERSION,
     Divergence,
     ReplayPolicy,
     Run,
@@ -248,7 +249,9 @@ class Session:
         reconstruct: Callable[[Step], Any],
         stream: bool = False,
     ) -> Any:
-        fp = fp_mod.fingerprint(provider, request)
+        fp = fp_mod.fingerprint(
+            provider, {"name": name, "request": json.loads(fp_mod.canonicalize(request))}
+        )
         if self.cursor is None or (kind is StepKind.TOOL_CALL and self.live_tools):
             if self.cursor is not None:
                 # live_tools: keep the cursor in sync so trajectory checks hold.
@@ -285,7 +288,9 @@ class Session:
         reconstruct: Callable[[Step], Any],
     ) -> Any:
         """Async variant for non-streaming async client calls."""
-        fp = fp_mod.fingerprint(provider, request)
+        fp = fp_mod.fingerprint(
+            provider, {"name": name, "request": json.loads(fp_mod.canonicalize(request))}
+        )
         if self.cursor is None:
             index, started = self._reserve()
             t0 = time.perf_counter()
@@ -536,8 +541,16 @@ class AgentRewind:
 
         Write your agent entrypoint with `session(...)` once, and the
         `agentrewind replay` CLI flips the same code into replay mode via
-        environment variables.
+        environment variables. An entrypoint called by an exported test
+        shares the enclosing replay. Only its owner closes the session.
         """
+        parent = current_session()
+        if parent is not None and parent.replaying:
+            if mode is not None or run is not None or policy is not None or live_tools:
+                raise ValueError("Cannot override an active replay from a nested session")
+            yield parent
+            return
+
         resolved_mode = RunMode(mode or os.environ.get("AGENTREWIND_MODE", "record"))
         if resolved_mode is RunMode.REPLAY:
             ref = run or os.environ.get("AGENTREWIND_RUN", "latest")
@@ -565,6 +578,11 @@ class AgentRewind:
     ):
         """Replay a recorded run: every LLM/tool call is served from the cassette."""
         source = self.store.load(run_ref)
+        if source.schema_version != SCHEMA_VERSION:
+            raise ValueError(
+                f"Cassette schema {source.schema_version} cannot be replayed with "
+                f"schema {SCHEMA_VERSION}; re-record the baseline. Original file is unchanged."
+            )
         replay_run = Run(
             run_id=new_run_id(),
             name=source.name,

@@ -13,7 +13,7 @@ from . import __version__
 from .diffing import diff_runs, render_diff
 from .replay import ReplayDivergenceError, describe
 from .schema import Run, RunMode, run_summary, utcnow
-from .store import FileStore, RunNotFoundError
+from .store import AmbiguousRunError, FileStore, RunNotFoundError
 
 
 def _table(headers: list[str], rows: list[list[str]]) -> str:
@@ -149,7 +149,7 @@ def _report_replay(store: FileStore, replay: Run, child_code: int) -> int:
         print("\n" + describe(div))
     failed = bool(replay.divergences) or s["status"] == "failed" or child_code != 0
     if not failed:
-        print("replay clean — trajectory matches the recording, $0.00 in API calls")
+        print("replay clean - captured requests match the recording")
     return 1 if failed else 0
 
 
@@ -161,15 +161,15 @@ def cmd_diff(store: FileStore, args: argparse.Namespace) -> int:
 
 
 def cmd_export_test(store: FileStore, args: argparse.Namespace) -> int:
-    from .testing import export_test
+    from .exporting import export_test
 
     run = store.load(args.run)
     source = export_test(run, entrypoint=args.entrypoint, home=args.home)
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as fh:
+        with open(args.output, "x", encoding="utf-8") as fh:
             fh.write(source)
         print(f"wrote {args.output}")
-        print(f"commit the cassette too: {store.path_for(run.run_id)}")
+        print(f"review cassette privacy before sharing: {store.path_for(run.run_id)}")
     else:
         print(source)
     return 0
@@ -182,10 +182,13 @@ def cmd_ui(store: FileStore, args: argparse.Namespace) -> int:
         from .server import create_app
     except ImportError:
         print(
-            'the viewer needs the ui extra:  pip install "agentrewind[ui]"',
+            'Install the viewer from the checkout with python -m pip install ".[ui]"',
             file=sys.stderr,
         )
         return 1
+    if args.host not in ("127.0.0.1", "localhost"):
+        print("The viewer is local only. Use 127.0.0.1 or localhost.", file=sys.stderr)
+        return 2
     app = create_app(store)
     print(f"AgentRewind viewer → http://{args.host}:{args.port}  (cassettes: {store.home})")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
@@ -204,7 +207,7 @@ def cmd_demo(store: FileStore, args: argparse.Namespace) -> int:
         except ReplayDivergenceError as exc:
             print("replay diverged from the recording:\n")
             print(str(exc))
-            print("\n(that's the point — the prompt changed, and replay caught it)")
+            print("\nCompare the prompt and recorded inputs above.")
             return 1
         return _report_replay(store, run, 0)
 
@@ -249,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_replay = sub.add_parser("replay", help="re-run your agent against a cassette, offline")
     p_replay.add_argument("run")
     p_replay.add_argument("--policy", choices=["strict", "lenient"], default="strict")
-    p_replay.add_argument("command", nargs=argparse.REMAINDER, help="-- command to run")
+    p_replay.add_argument("command", nargs="*", help="-- command to run")
 
     p_diff = sub.add_parser("diff", help="align two runs and show where they diverge")
     p_diff.add_argument("run_a")
@@ -272,7 +275,7 @@ def build_parser() -> argparse.ArgumentParser:
         const="",
         default=None,
         metavar="RUN",
-        help="replay the demo agent against a cassette (default: latest)",
+        help="replay the demo agent (default: last completed demo recording)",
     )
     p_demo.add_argument("--policy", choices=["strict", "lenient"], default="strict")
 
@@ -295,12 +298,10 @@ _COMMANDS = {
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    if args.cmd == "replay" and args.command and args.command[0] == "--":
-        args.command = args.command[1:]
-    store = FileStore(args.home)
     try:
+        store = FileStore(args.home, read_only=args.cmd == "ui")
         return _COMMANDS[args.cmd](store, args)
-    except RunNotFoundError as exc:
+    except (RunNotFoundError, AmbiguousRunError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

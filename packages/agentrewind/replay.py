@@ -77,13 +77,18 @@ class ReplayCursor:
         expected = self._next_unconsumed()
 
         # 1. Exact match at the current position.
-        if expected is not None and expected.fingerprint == fp and expected.kind is kind:
+        if (
+            expected is not None
+            and expected.fingerprint == fp
+            and expected.kind is kind
+            and expected.name == name
+        ):
             self._consumed.add(expected.index)
             return expected, None
 
         # 2. Exact match anywhere ahead — same call, different order.
         for step in self._unconsumed():
-            if step.fingerprint == fp and step.kind is kind:
+            if step.fingerprint == fp and step.kind is kind and step.name == name:
                 self._consumed.add(step.index)
                 return step, Divergence(
                     step_index=position,

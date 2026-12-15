@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 anthropic = pytest.importorskip("anthropic")
-httpx = pytest.importorskip("httpx")
+httpx = pytest.importorskip("httpx2")
 
 from agentrewind import AgentRewind  # noqa: E402
 

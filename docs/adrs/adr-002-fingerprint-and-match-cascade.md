@@ -61,3 +61,9 @@ divergences (strict policy fails the run).
   cassettes — such changes require a `SCHEMA_VERSION` bump.
 - `SequenceMatcher` similarity is O(n²) worst-case on huge prompts; acceptable
   for a local dev tool, and only computed when exact matching already failed.
+
+## Schema 2 update
+
+Call identity now binds the explicit tool/model name. Extra body/query options and
+streaming mode are semantic; they are no longer discarded. Old recordings cannot
+recover discarded inputs and must be re-recorded for replay with schema 2.

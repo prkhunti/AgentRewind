@@ -4,8 +4,13 @@ services:
       context: ..
       dockerfile: infra/docker/Dockerfile.api
     ports:
-      - "7311:7311"
+      - "127.0.0.1:7311:7311"
     environment:
       AGENTREWIND_HOME: /cassettes
     volumes:
-      - ../.agentrewind:/cassettes
+      - ../.agentrewind:/cassettes:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:7311/health', timeout=3).close()"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
