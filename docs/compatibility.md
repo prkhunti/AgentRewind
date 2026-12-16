@@ -12,7 +12,13 @@ This is not a promise that every intervening SDK version has been tested.
 Anthropic 1.7 uses httpx2; OpenAI 3.16 uses httpx. Test transports match those SDKs.
 Runtime SDKs are optional and imported lazily. Older SDK versions are unverified.
 
-Both methods support sync calls, async non-streaming calls, and sync streaming.
+The optional `agentrewind.providers.chat` helper is separate from the SDK hooks.
+It uses manual capture for non-streaming Ollama chat, OpenAI Chat Completions
+and Anthropic Messages. It returns text and records available usage. Replay checks
+the provider and payload, including the model ID. It does not need a client or key.
+The Ollama adapter accepts loopback HTTP origins and local model tags.
+
+Both SDK hooks support sync calls, async non-streaming calls, and sync streaming.
 Async streaming recording passes through with a warning; replay raises before
 provider invocation. Frameworks are covered only when they use captured methods.
 OpenAI Responses, Anthropic stream managers, arbitrary HTTP, and async tools are

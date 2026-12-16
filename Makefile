@@ -20,6 +20,11 @@ venv: ## Create local virtualenv and install dev extras
 demo: ## Record the offline demo agent (no API keys needed)
 	$(PYTHON) -m agentrewind.cli demo
 
+QWEN_MODEL ?= qwen2.5:1.5b-instruct
+.PHONY: qwen-smoke
+qwen-smoke: ## Record with local Ollama, then verify replay, drift and test export in a temporary store
+	$(PYTHON) scripts/qwen-smoke.py --model "$(QWEN_MODEL)"
+
 .PHONY: ui
 ui: ## Launch the local trace viewer
 	$(PYTHON) -m agentrewind.cli ui

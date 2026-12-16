@@ -17,7 +17,7 @@ from anthropic import Anthropic
 
 rec = AgentRewind()
 
-MODEL = "claude-sonnet-4-6"
+MODEL = os.environ.get("ANTHROPIC_MODEL", "claude-sonnet-4-6")
 
 
 @rec.tool

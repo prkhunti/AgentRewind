@@ -8,7 +8,10 @@ make **live, potentially billable requests** when recording.
 
 From the checkout, activate a Python 3.12+ environment. Install only the SDK you
 want to use along with AgentRewind. Provide its key through your shell environment.
-Check access to the model named in the example before recording.
+Set `OPENAI_MODEL` or `ANTHROPIC_MODEL` in your shell to override the corresponding
+script's default. Keep that model setting for replay or an exported test. Credentials
+are only needed for recording. To use Qwen locally without a hosted SDK, follow the
+[Ollama quick start](../README.md#record-with-free-local-qwen).
 
 | Script | Install | Required for recording |
 | --- | --- | --- |

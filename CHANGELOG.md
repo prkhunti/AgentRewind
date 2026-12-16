@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Select local Ollama, OpenAI or Anthropic for the triage demo and synchronous Python text calls.
+- Replay the chosen model offline, including in generated pytest tests. Existing
+  schema 2 fingerprints and scripted baselines remain compatible.
+- Verify live Qwen capture and offline replay through an opt-in GitHub workflow.
+
 ## 0.1.0 — Source preview
 
 Initial alpha: SDK/manual capture, synchronous tool recording, replay divergence

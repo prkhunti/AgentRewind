@@ -1,16 +1,12 @@
-"""Offline demo — an incident-triage agent backed by a scripted mock LLM.
-
-No API keys, no network. The mock LLM is deterministic, so the demo shows the
-full loop honestly: record a run, replay it offline, mutate the prompt with
---variant and watch the divergence get caught.
-"""
+"""Incident triage with a scripted default or an explicitly selected live model."""
 
 from __future__ import annotations
 
 import time
 from typing import Any
 
-from .recorder import AgentRewind, Replayed
+from .providers import QWEN_MODEL, chat
+from .recorder import AgentRewind, Replayed, current_session
 from .schema import Run, RunMode, RunStatus
 from .store import RunNotFoundError
 
@@ -97,9 +93,42 @@ _DEPLOYS = [
 ]
 
 
-def triage_agent(rec: AgentRewind, *, variant: bool = False) -> str:
-    """Run the demo agent loop inside an already-open session."""
-    mock = MockLLM(_VARIANT_SCRIPT if variant else _SCRIPT)
+def triage_agent(
+    rec: AgentRewind,
+    *,
+    variant: bool = False,
+    provider: str | None = None,
+    model: str | None = None,
+) -> str:
+    """Run the five-step triage example in the active session.
+
+    Parameters
+    ----------
+    rec : AgentRewind
+        Active recorder.
+    variant : bool
+        Request the alternate incident report.
+    provider : str | None
+        Explicit live provider or the scripted default. Replay inherits the recording.
+    model : str | None
+        Model ID or local tag. Ollama defaults to Qwen.
+
+    Returns
+    -------
+    str
+        Final incident summary.
+    """
+    session = current_session()
+    meta = session.run.meta if session and session.replaying else {}
+    provider = provider if provider is not None else meta.get("provider", "mock")
+    if model is None and provider == meta.get("provider"):
+        model = meta.get("model")
+    if provider == "mock" and model not in (None, MOCK_MODEL):
+        raise ValueError("Select a live --provider to use --model.")
+    if model is None:
+        model = {"mock": MOCK_MODEL, "ollama": QWEN_MODEL}.get(provider, "")
+    if session and not session.replaying:
+        session.run.meta.update(provider=provider, model=model)
 
     @rec.tool
     def get_alerts(service: str) -> list[dict[str, str]]:
@@ -115,6 +144,23 @@ def triage_agent(rec: AgentRewind, *, variant: bool = False) -> str:
         {"role": "user", "content": QUESTION},
     ]
 
+    if provider != "mock":
+        # The demo controls the two read-only tools. No model output becomes executable.
+        def ask(instruction: str) -> str:
+            messages[-1]["content"] += "\n" + instruction
+            answer = chat(rec, provider=provider, model=model, messages=messages)
+            messages.append({"role": "assistant", "content": answer})
+            return answer
+
+        ask("In one sentence, explain what you will check in the alerts. Do not invent data.")
+        alerts = get_alerts(service="checkout")
+        messages.append({"role": "user", "content": f"Checkout alerts: {alerts}"})
+        ask("Summarize what changed in one sentence before we check deployments.")
+        deploys = get_deploys(service="checkout")
+        messages.append({"role": "user", "content": f"Checkout deployments: {deploys}"})
+        return ask("Give the requested summary and next action. Distinguish evidence from guesses.")
+
+    mock = MockLLM(_VARIANT_SCRIPT if variant else _SCRIPT)
     for _ in range(6):  # safety bound; the script finishes in 3 turns
         response = rec.capture_llm(
             provider="mock",
@@ -134,12 +180,35 @@ def triage_agent(rec: AgentRewind, *, variant: bool = False) -> str:
     raise RuntimeError("demo agent did not converge")
 
 
-def record_demo(home: str | None = None, *, variant: bool = False) -> Run:
-    """Record one demo run and return it."""
+def record_demo(
+    home: str | None = None,
+    *,
+    variant: bool = False,
+    provider: str = "mock",
+    model: str | None = None,
+) -> Run:
+    """Record a synthetic incident review.
+
+    Parameters
+    ----------
+    home : str | None
+        Cassette store directory.
+    variant : bool
+        Use the alternate prompt.
+    provider : str
+        Mock by default. Live recording requires explicit selection.
+    model : str | None
+        Hosted model ID or local Ollama tag.
+
+    Returns
+    -------
+    Run
+        Completed recording.
+    """
     rec = AgentRewind(home)
     name = "incident-triage-demo" + ("-variant" if variant else "")
     with rec.record(name) as session:
-        answer = triage_agent(rec, variant=variant)
+        answer = triage_agent(rec, variant=variant, provider=provider, model=model)
         session.set_output(answer)
     return session.run
 
@@ -149,9 +218,32 @@ def replay_demo(
     *,
     run_ref: str = "latest",
     policy: str = "strict",
-    variant: bool = False,
+    variant: bool | None = None,
+    provider: str | None = None,
+    model: str | None = None,
 ) -> Run:
-    """Re-run the demo agent against a recorded cassette (offline)."""
+    """Replay a demo offline.
+
+    Parameters
+    ----------
+    home : str | None
+        Cassette store directory.
+    run_ref : str
+        Run ID, prefix or latest completed demo recording.
+    policy : str
+        Strict or lenient matching.
+    variant : bool | None
+        Override the recorded prompt selection.
+    provider : str | None
+        Override the recorded provider to test divergence.
+    model : str | None
+        Override the recorded model to test divergence.
+
+    Returns
+    -------
+    Run
+        Replay result. No provider connection is opened.
+    """
     rec = AgentRewind(home)
     if run_ref == "latest":
         # A failed replay may have no steps. Keep retries on the recorded demo.
@@ -166,22 +258,24 @@ def replay_demo(
         else:
             raise RunNotFoundError("No recorded demo found. Run 'agentrewind demo' first.")
     with rec.replay(run_ref, policy=policy) as session:
-        answer = triage_agent(rec, variant=variant)
+        if variant is None:
+            variant = session.run.name == "incident-triage-demo-variant"
+        answer = triage_agent(rec, variant=variant, provider=provider, model=model)
         session.set_output(answer)
     return session.run
 
 
 def main() -> str:
-    """Run the offline example as a CLI or exported test entrypoint.
+    """Run the example as a CLI or exported test entrypoint.
 
     Returns
     -------
     str
-        The final incident summary from the scripted model or cassette.
+        The incident summary from the selected recording or the offline script.
     """
     rec = AgentRewind()
     with rec.session("incident-triage-demo") as session:
-        answer = triage_agent(rec)
+        answer = triage_agent(rec, variant=session.run.name == "incident-triage-demo-variant")
         session.set_output(answer)
         return answer
 

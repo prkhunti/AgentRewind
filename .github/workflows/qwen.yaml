@@ -1,0 +1,29 @@
+name: Local Qwen replay
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  local-qwen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the package and testing extra
+        run: python -m pip install ".[testing]"
+      - name: Start loopback-only Ollama and download Qwen
+        run: |
+          docker run -d --rm --name rewind-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 ollama/ollama:0.32.3
+          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/api/tags
+          docker exec rewind-ollama ollama pull qwen2.5:1.5b-instruct
+      - name: Verify capture, replay, model and prompt drift and pytest export
+        run: make PYTHON=python qwen-smoke
+      - name: Stop temporary Ollama
+        if: always()
+        run: docker stop rewind-ollama

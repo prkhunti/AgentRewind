@@ -17,7 +17,7 @@ from openai import OpenAI
 
 rec = AgentRewind()
 
-MODEL = "gpt-4o-mini"
+MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
 
 @rec.tool

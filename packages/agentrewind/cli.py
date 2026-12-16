@@ -11,6 +11,8 @@ from datetime import datetime
 
 from . import __version__
 from .diffing import diff_runs, render_diff
+from .providers import PROVIDERS
+from .recorder import ReplayedCallError
 from .replay import ReplayDivergenceError, describe
 from .schema import Run, RunMode, run_summary, utcnow
 from .store import AmbiguousRunError, FileStore, RunNotFoundError
@@ -83,6 +85,8 @@ def cmd_show(store: FileStore, args: argparse.Namespace) -> int:
     print(f"run      {run.run_id}  ({run.name})")
     source = f"   source {run.source_run_id}" if run.source_run_id else ""
     print(f"mode     {s['mode']}   status {s['status']}{source}")
+    if "provider" in run.meta and "model" in run.meta:
+        print(f"model    {run.meta['provider']} / {run.meta['model']}")
     duration = f"{s['duration_ms']:.0f}ms" if s["duration_ms"] is not None else "—"
     print(f"created  {run.created_at.isoformat()}   duration {duration}")
     print(f"tokens   {s['input_tokens']} in / {s['output_tokens']} out")
@@ -202,7 +206,12 @@ def cmd_demo(store: FileStore, args: argparse.Namespace) -> int:
         ref = args.replay or "latest"
         try:
             run = replay_demo(
-                str(store.home), run_ref=ref, policy=args.policy, variant=args.variant
+                str(store.home),
+                run_ref=ref,
+                policy=args.policy,
+                variant=args.variant,
+                provider=args.provider,
+                model=args.model,
             )
         except ReplayDivergenceError as exc:
             print("replay diverged from the recording:\n")
@@ -211,16 +220,24 @@ def cmd_demo(store: FileStore, args: argparse.Namespace) -> int:
             return 1
         return _report_replay(store, run, 0)
 
-    run = record_demo(str(store.home), variant=args.variant)
+    run = record_demo(
+        str(store.home),
+        variant=bool(args.variant),
+        provider=args.provider or "mock",
+        model=args.model,
+    )
     s = run_summary(run)
     print(f"recorded {run.run_id}  ({run.name})")
+    print(f"provider: {run.meta['provider']}   model: {run.meta['model']}")
     print(f"steps: {s['steps']}  ({s['llm_calls']} llm, {s['tool_calls']} tool)")
     print(f"final output: {run.final_output}")
     print("\ntry next:")
     print(f"  agentrewind show {run.run_id}")
     print(f"  agentrewind demo --replay {run.run_id}        # offline, $0.00")
-    print(f"  agentrewind demo --replay {run.run_id} --variant   # changed prompt → divergence")
-    print("  agentrewind demo --variant                    # record the variant, then diff the two")
+    if not args.variant:
+        print(f"  agentrewind demo --replay {run.run_id} --variant   # changed prompt → divergence")
+    if run.meta["provider"] == "mock" and not args.variant:
+        print("  agentrewind demo --variant  # record the variant and compare")
     print("  agentrewind ui")
     return 0
 
@@ -267,8 +284,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_ui.add_argument("--host", default="127.0.0.1")
     p_ui.add_argument("--port", type=int, default=7311)
 
-    p_demo = sub.add_parser("demo", help="record/replay the offline demo agent (no API keys)")
-    p_demo.add_argument("--variant", action="store_true", help="use the mutated prompt")
+    p_demo = sub.add_parser("demo", help="record a triage demo or replay offline")
+    p_demo.add_argument(
+        "--provider",
+        choices=("mock", *PROVIDERS),
+        help="default: mock on record, recorded provider on replay",
+    )
+    p_demo.add_argument(
+        "--model", help="Ollama tag (default: qwen2.5:1.5b-instruct) or hosted model ID"
+    )
+    p_demo.add_argument(
+        "--variant", action="store_true", default=None, help="use the mutated prompt"
+    )
     p_demo.add_argument(
         "--replay",
         nargs="?",
@@ -301,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         store = FileStore(args.home, read_only=args.cmd == "ui")
         return _COMMANDS[args.cmd](store, args)
-    except (RunNotFoundError, AmbiguousRunError, OSError, ValueError) as exc:
+    except (RunNotFoundError, AmbiguousRunError, ReplayedCallError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
 

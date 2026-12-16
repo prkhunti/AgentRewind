@@ -15,6 +15,7 @@ a pytest regression test.
 | Goal | Start here | Requirements |
 | --- | --- | --- |
 | Record and replay a five-step example | [CLI demo](#quick-start-cli-demo) | Python 3.12+ |
+| Choose an LLM and replay offline | [Local Qwen](#record-with-free-local-qwen) or [hosted models](#choose-a-model) | Ollama or a provider key for recording |
 | See why a prompt change fails | [Compare runs](#catch-a-prompt-change) | The built-in demo |
 | Inspect calls in a browser | [Local viewer](#application-overview) | Python with `ui` or Docker Compose |
 | Run an offline regression test | [Export to pytest](#export-a-pytest-regression-test) | Python with `testing` |
@@ -31,6 +32,7 @@ The first mismatch shows which input changed, even when the final wording looks 
 
 ## Key Features
 
+- **Choose a model** for the demo with `--provider` and `--model`. Use free local Qwen, OpenAI, Anthropic or the default offline script.
 - **Record** supported SDK calls, synchronous tools and custom model calls.
 - **Replay** captured responses without calling the provider or rerunning decorated tools by default.
 - **Compare** two runs by request fingerprint and inspect a unified diff of the first changed request.
@@ -83,6 +85,80 @@ replay clean - captured requests match the recording
 
 Each run has a unique ID and its own file under `.agentrewind/runs/`. Keep this directory
 private. Recordings can contain raw prompts, documents, tool results and errors.
+
+## Record with free local Qwen
+
+After the [Python setup](#quick-start-cli-demo), install [Ollama](https://ollama.com/download)
+and start its desktop app or run `ollama serve` in another terminal. The first download
+is about 1 GB. Inference runs on your machine and needs no provider key or per-call fee.
+The base AgentRewind install is enough to record and replay.
+
+```bash
+ollama pull qwen2.5:1.5b-instruct
+agentrewind demo --provider ollama --model qwen2.5:1.5b-instruct
+agentrewind show latest
+```
+
+Copy the recording ID printed on the first line. The demo asks the model to plan an
+investigation, interpret checkout alerts and summarize recent deployments. The demo
+code calls two read-only synthetic tools in a fixed order. The three model responses
+come from Ollama. Model wording and latency can vary.
+
+You can now stop Ollama. Replace `ID` below with the recording ID. The last two commands
+require the `testing` extra installed in the quick start.
+
+```bash
+agentrewind demo --replay ID
+agentrewind diff ID latest
+agentrewind export-test ID --entrypoint agentrewind.demo:main -o test_qwen.py
+python -m pytest -q test_qwen.py
+```
+
+Expect five replayed steps, zero divergences and a passing test that compares the final
+answer with the saved one. Use `agentrewind ui` to [inspect the timeline](#application-overview).
+The recording includes the original messages and tool results. Keep it private.
+
+## Choose a model
+
+| Recording command | How to select the model |
+| --- | --- |
+| `agentrewind demo` | Offline script, no model download |
+| `agentrewind demo --provider ollama` | Defaults to `qwen2.5:1.5b-instruct`. Pass `--model TAG` for another local tag from `ollama list`. |
+| `agentrewind demo --provider openai --model MODEL_ID` | Set `OPENAI_API_KEY` and supply a Chat Completions model available to your account. |
+| `agentrewind demo --provider anthropic --model MODEL_ID` | Set `ANTHROPIC_API_KEY` and supply a Messages model available to your account. |
+
+Replace `MODEL_ID` or `TAG` with the desired identifier. Hosted recordings send the
+conversation and synthetic tool results to the selected provider and may incur charges.
+Set keys in your shell, never in the command arguments. The demo requires an explicit
+provider for live recording and stops on failure without switching providers.
+
+Replay reads the provider and model from the cassette. It needs no live credentials
+or running server. To test a model change, run `agentrewind demo --replay ID --model changed-model`.
+Strict replay should exit with code 1 at step zero. To compare two real answers, make a
+fresh recording for each model and inspect the two IDs with `agentrewind diff A B`.
+
+### Use a local model in Python
+
+```python
+from agentrewind import AgentRewind
+from agentrewind.providers import chat
+
+rec = AgentRewind()
+with rec.session("local-summary") as session:
+    answer = chat(
+        rec,
+        provider="ollama",
+        model="qwen2.5:1.5b-instruct",
+        messages=[{"role": "user", "content": "Summarize a synthetic checkout latency alert."}],
+    )
+    session.set_output(answer)
+    print(answer)
+```
+
+Save this as `local_summary.py`. With Ollama running, use `python local_summary.py`
+to record. Then run `agentrewind replay ID -- python local_summary.py` offline.
+Keep the same model ID and input in your code for a matching replay. Calling `chat`
+outside a session makes a live request.
 
 ## Catch a prompt change
 
@@ -225,6 +301,8 @@ Live recording requires credentials and can incur charges.
 
 | Command | Purpose |
 | --- | --- |
+| `agentrewind demo --provider ollama --model TAG` | Record a synthetic incident with a local chat model |
+| `agentrewind demo --replay ID` | Reuse recorded model and tool results offline |
 | `agentrewind runs` | List records and replays, newest first |
 | `agentrewind show ID` | Inspect the timeline, divergences and final output |
 | `agentrewind show ID --step 0` | Print one step as JSON |
@@ -258,11 +336,15 @@ flowchart LR
 
 | Integration | Captured surface | Replay scope |
 | --- | --- | --- |
+| Built-in text chat | `agentrewind.providers.chat` for Ollama, OpenAI and Anthropic | Synchronous text and reported token counts, no SDK required |
 | OpenAI | `chat.completions.create` | Sync, async non-streaming and sync `stream=True` |
 | Anthropic | `messages.create` | Sync, async non-streaming and sync `stream=True` |
 | Custom providers | `rec.capture_llm(...)` | Synchronous callable with a serializable result |
 | Tools | `@rec.tool` | Synchronous functions with JSON-compatible results |
 
+The text helper uses manual capture. It records the request body, provider, model,
+assistant text and available token counts. Connection details and authentication
+headers stay outside the cassette. Other Ollama calls need explicit instrumentation.
 SDKs are optional. See [compatibility](docs/compatibility.md) for tested versions.
 Async streaming replay stops before contacting the provider. OpenAI Responses,
 Anthropic `messages.stream()`, async tools and arbitrary HTTP calls are outside automatic capture.
@@ -279,7 +361,9 @@ the settings. Export them in your shell or configure your launcher to load them.
 | `AGENTREWIND_RUN` | `latest` | Source cassette for a replay session |
 | `AGENTREWIND_POLICY` | `strict` | Stop on drift or use `lenient` to inspect further matches |
 | `AGENTREWIND_FUZZY_THRESHOLD` | `0.85` | Minimum similarity for a fuzzy match |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Unset | Used by the respective live SDK examples |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Loopback HTTP origin for local Ollama recording |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Unset | Used for recording with the corresponding provider |
+| `OPENAI_MODEL`, `ANTHROPIC_MODEL` | Defaults in each example | Standalone SDK scripts only. The demo uses `--model`. |
 
 ## Development And Quality Checks
 
@@ -297,6 +381,7 @@ environment and run `python -m pytest tests`. SDK tests use mock transports.
 
 | Target | What it checks |
 | --- | --- |
+| `make qwen-smoke` | Live Qwen recording in a temporary store, offline replay, model and prompt changes, diff and exported pytest. Start Ollama and pull Qwen first. |
 | `make test-unit` | Matching, storage, capture, tools and test generation |
 | `make test-integration` | Mock SDK transports, CLI, generated test and viewer endpoints |
 | `make test-eval` | Identical outputs and fingerprints across ten replays |
@@ -305,12 +390,18 @@ environment and run `python -m pytest tests`. SDK tests use mock transports.
 
 [CI](.github/workflows/ci.yaml) exercises Python 3.12–3.14, minimum and latest supported
 SDK pairs, clean wheel installs on Linux and Windows, and Docker viewer startup.
+The manual [Local Qwen replay workflow](https://github.com/prkhunti/AgentRewind/actions/workflows/qwen.yaml)
+downloads the model on a fresh runner and runs `make PYTHON=python qwen-smoke`.
+On a local machine the check uses the active Ollama server for recording, then
+points replay at an unavailable port. It leaves your existing recordings alone.
 
 ## Troubleshooting
 
 | Symptom | What to try |
 | --- | --- |
 | Command missing | Activate the installation environment or run `python -m agentrewind.cli --help`. |
+| Ollama unavailable | Start Ollama, check `ollama list` and pull the exact local tag. Check `OLLAMA_BASE_URL` if you changed the port. |
+| Hosted request fails | Check the key, model access and support for the selected API. Hosted model IDs are required. |
 | Empty viewer | Run `agentrewind demo` in the same directory, check `AGENTREWIND_HOME` and choose **Refresh**. |
 | Port 7311 occupied | Stop the other viewer or run `agentrewind ui --port 7312`. |
 | First step mismatches | Check the original recording ID, model, prompt and tool arguments with `agentrewind show ID --step 0`. |
@@ -321,6 +412,7 @@ SDK pairs, clean wheel installs on Linux and Windows, and Docker viewer startup.
 
 ```text
 packages/agentrewind/   Installable SDK, CLI, matching, storage and pytest support
+  providers.py          Explicit text capture for local and hosted models
   instrument/           OpenAI and Anthropic SDK hooks
   viewer/               Bundled browser interface
 apps/api/               Docker viewer entrypoint
@@ -347,7 +439,8 @@ and [matching](docs/adrs/adr-002-fingerprint-and-match-cascade.md).
 ## Status And Limitations
 
 AgentRewind is an **alpha** developer tool. Install from this repository. Cassette
-schema 2 requires recording new baselines for older runs.
+schema 2 requires recording new baselines for schema 1 runs. Existing schema 2
+demo recordings without model metadata still replay with the original offline script.
 
 Replay covers intercepted operations only. Uninstrumented code and tools explicitly
 enabled with `live_tools=True` can still make requests or cause side effects.
