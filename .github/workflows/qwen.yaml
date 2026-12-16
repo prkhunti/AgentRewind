@@ -20,7 +20,8 @@ jobs:
       - name: Start loopback-only Ollama and download Qwen
         run: |
           docker run -d --rm --name rewind-ollama -p 127.0.0.1:11434:11434 -e OLLAMA_NO_CLOUD=1 ollama/ollama:0.32.3
-          curl --retry 15 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:11434/api/tags
+          curl --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 -fsS \
+            -o /dev/null http://127.0.0.1:11434/api/tags
           docker exec rewind-ollama ollama pull qwen2.5:1.5b-instruct
       - name: Verify capture, replay, model and prompt drift and pytest export
         run: make PYTHON=python qwen-smoke
